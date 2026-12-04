@@ -27,13 +27,14 @@ const react = {
 }
 
 const calls = []
-const DIRECT = 'http://127.0.0.1:4321/dsh-video-preview/media?d=abc&e=9&p=%2Fm%2Fa.mp4'
+const DIRECT = 'http://127.0.0.1:4321/media?d=abc&e=9&p=%2Fm%2Fa.mp4'
+const SUBTITLE = DIRECT.replace('/media?', '/subtitle?')
 let directStatus = 200
 globalThis.fetch = async (url, init) => {
   calls.push(`${(init && init.method) || 'GET'} ${url}`)
   const head = { get: (k) => (k === 'x-dsh-video-preview' ? PKG : null) }
   if (String(url).startsWith('/dsh-video-preview/direct')) {
-    return { status: directStatus, ok: directStatus === 200, headers: head, json: async () => ({ src: DIRECT }) }
+    return { status: directStatus, ok: directStatus === 200, headers: head, json: async () => ({ src: DIRECT, subtitle: SUBTITLE }) }
   }
   return { status: 200, ok: true, headers: head }
 }
@@ -77,6 +78,10 @@ await runEffects()
 check('桌面版：问 /direct 要直连地址', calls.includes(`GET /dsh-video-preview/direct?p=${encodeURIComponent('/m/a.mp4')}`), calls.join(' | '))
 video = render()
 check('桌面版：换上直连地址，带封面帧', video.props.src === DIRECT + '#t=0.1', video.props.src)
+await runEffects()
+video = render()
+const track = findAll(video.children, (el) => el.type === 'track')[0]
+check('桌面版：签名回环字幕挂为默认轨道，视频用匿名 CORS', video.props.crossOrigin === 'anonymous' && track?.props.src === SUBTITLE && track.props.default === true)
 
 calls.length = 0
 video.props.onError()

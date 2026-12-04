@@ -30,7 +30,7 @@ const heads = []
 // 服务端每个回应都带 X-DSH-Video-Preview：新版的值是包名，旧版是 '1'；null = 路由还没挂上
 const serving = (who) => async (url, init) => {
   heads.push(`${(init && init.method) || 'GET'} ${url}`)
-  return { status: who ? 403 : 404, ok: false, headers: { get: (k) => (k === 'x-dsh-video-preview' ? who : null) } }
+  return { status: who === PKG ? 204 : who ? 403 : 404, ok: who === PKG, headers: { get: (k) => (k === 'x-dsh-video-preview' ? who : null) } }
 }
 function fakeCtx() {
   const c = { slots: [], previews: [], disposers: [] }
@@ -184,10 +184,53 @@ args = shArgs(d.cmd)
 check('转码命令：文件名里的 $(...) / 反引号 / 引号都只是字面', args[1] === evil && args.at(-1) === evil.replace(/\.mp4$/, '-h264.mp4') && !args.some((a) => a.includes('PWNED') && !a.includes('$(')), JSON.stringify(args))
 d = await diagnoseWith(ok(404))
 check('出错 + 404 → 文件找不到了', d.reason === 'notFound' && d.text.includes('找不到'), d.text)
-d = await diagnoseWith(ok(401))
-check('出错 + 401 → 没有权限', d.reason === 'denied', d.reason)
+for (const marked of [true, false]) {
+  const response = (status) => marked ? ok(status) : { status, ok: false, headers: { get: () => null } }
+  d = await diagnoseWith(response(401))
+  check(`出错 + 401（${marked ? '插件' : '宿主'}）→ 提示重新登录`, d.reason === 'unauthorized' && d.text.includes('重新登录'), d.text)
+  d = await diagnoseWith(response(403))
+  check(`出错 + 403（${marked ? '插件' : '宿主'}）→ 没有权限`, d.reason === 'denied' && d.text.includes('没有权限'), d.text)
+}
 d = await diagnoseWith({ status: 404, ok: false, headers: { get: () => null } })
 check('出错 + 不是插件回的 404 → 服务没挂上，提示重启', d.reason === 'noServer' && d.text.includes('重启'), d.text)
+
+// Cordis 4.2 严格 inject：直接读 ctx.documentPreviews 抛错，必须走 ctx.get('documentPreviews')
+{
+  globalThis.fetch = serving(PKG)
+  const strict = { slots: [], previews: [], disposers: [] }
+  const docSvc = { register: (o) => strict.previews.push(o) }
+  const strictCtx = {
+    slots: { register: (opts, render) => { strict.slots.push({ opts, render }); return () => {} } },
+    locale: { register: () => {}, t: () => '' },
+    get: (name) => (name === 'documentPreviews' ? docSvc : undefined),
+    effect: (fn) => { const d = fn(); if (typeof d === 'function') strict.disposers.push(d) },
+  }
+  Object.defineProperty(strictCtx, 'documentPreviews', {
+    get() { throw new Error('cannot get property "documentPreviews" without inject') },
+  })
+  mod.apply(strictCtx)
+  await tick()
+  strict.disposers.forEach((d) => d())
+  check('Cordis 严格 inject：走 ctx.get("documentPreviews") 成功注册侧边栏预览', strict.previews.length === 1 && strict.slots.length === 3, JSON.stringify({ p: strict.previews.length, s: strict.slots.length }))
+}
+
+// play_video 对 .avi 报错时，工具块出错卡应附带「用系统播放器打开」按钮
+{
+  const tool = slot('tool.call.toolview')
+  const aviErr = tool({
+    block: {
+      isError: true,
+      error: "DSH 的播放器（Chromium 内核）放不了 .avi 格式。先转成 .mp4 再播：\nffmpeg -i '/m/clip.avi' -c:v libx264 '/m/clip-h264.mp4'",
+      presentationMeta: { rawInput: { path: '/m/clip.avi' } },
+    },
+  })
+  const btn = find(aviErr, (e) => e.type === 'button' && e.props.className === 'dvp-open')
+  check('工具块 .avi 报错 → 附带「用系统播放器打开」按钮', !!btn && text(btn).includes('用系统播放器打开'), text(aviErr))
+  const missingErr = tool({
+    block: { isError: true, error: '找不到文件：/m/missing.avi', presentationMeta: { rawInput: { path: '/m/missing.avi' } } },
+  })
+  check('工具块找不到文件 → 不出系统打开按钮', !find(missingErr, (e) => e.type === 'button' && e.props.className === 'dvp-open'))
+}
 
 console.log(`\n${pass} 通过，${fail} 失败`)
 process.exit(fail ? 1 : 0)

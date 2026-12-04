@@ -1,11 +1,11 @@
 {
   "name": "@orderg-x/dsh-video-preview",
-  "version": "0.5.7",
+  "version": "0.6.0",
   "type": "module",
   "scripts": {
     "test": "node --test --test-concurrency=1 test/*.mjs"
   },
-  "description": "Inline video and audio playback for DeepSeek Harness: a play_video tool plus a native player under the reply and in the sidebar, served by a guarded, Range-capable streaming route, and a look_video tool that shows the model frame contact sheets with audio, black-frame and phone-compatibility checks.",
+  "description": "Inline video and audio playback for DeepSeek Harness: a play_video tool plus a native player under the reply and in the sidebar with automatic sibling subtitles (.vtt/.srt) and one-click system-player opening, served by a guarded Range-capable route, plus look_video for finished-video QC (black frames, silence, phone compatibility).",
   "license": "MIT",
   "repository": {
     "type": "git",

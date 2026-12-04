@@ -43,13 +43,14 @@ fs.writeFileSync(files.evil, body)
 
 const { apply, oldCopyLoaded, PKG, OLD_PKG } = await import(new URL('../lib/index.js', import.meta.url))
 
+const disposers = []
 const routes = new Map()
 const tools = new Map()
 let conn = null
 let port = 0
 const appended = []
 apply({
-  effect: (fn) => fn(),
+  effect: (fn) => disposers.push(fn()),
   webServer: {
     register: (r) => { routes.set(r.path, r.handler); return () => {} },
     getOrigin: () => `http://127.0.0.1:${port}`,
@@ -74,9 +75,9 @@ const sign = (f) => crypto.createHmac('sha256', secret).update(f).digest('hex').
 const media = (f, t = sign(f)) => `/dsh-video-preview/media?t=${t}&p=${encodeURIComponent(f)}`
 const preview = (f) => `/dsh-video-preview/preview?p=${encodeURIComponent(f)}`
 
-function get(p, { method = 'GET', headers = {} } = {}) {
+function get(p, { method = 'GET', headers = {}, targetPort = port } = {}) {
   return new Promise((resolve) => {
-    const req = http.request({ host: '127.0.0.1', port, path: p, method, headers: { host: `127.0.0.1:${port}`, ...headers } }, (res) => {
+    const req = http.request({ host: '127.0.0.1', port: targetPort, path: p, method, headers: { host: `127.0.0.1:${targetPort}`, ...headers } }, (res) => {
       const chunks = []
       res.on('data', (c) => chunks.push(c))
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }))
@@ -207,26 +208,27 @@ try {
   check('direct：相对路径 → 403', r.status === 403, r.status)
   r = await get(direct(files.mp4), { headers: { cookie: 'dsh-auth-good=ok' } })
   const dsrc = r.status === 200 ? JSON.parse(r.body.toString()).src : ''
-  check('direct：登录了 → 本机的绝对地址', dsrc.startsWith(`http://127.0.0.1:${port}/dsh-video-preview/media?d=`) && r.headers['cache-control'] === 'no-store', `${r.status} ${dsrc}`)
+  check('direct：登录了 → 本机的绝对地址', /^http:\/\/127\.0\.0\.1:\d+\/media\?d=/.test(dsrc) && new URL(dsrc).port !== String(port) && r.headers['cache-control'] === 'no-store', `${r.status} ${dsrc}`)
   const durl = new URL(dsrc || 'http://x/')
+  const localGet = (p, options) => get(p, { ...options, targetPort: durl.port })
   const dpath = durl.pathname + durl.search
   // 桌面版页面在 dsh-app:// 下，<video> 的请求一律是跨站、不带 Origin
-  r = await get(dpath, { headers: { 'sec-fetch-site': 'cross-site', range: 'bytes=4-7' } })
+  r = await localGet(dpath, { headers: { 'sec-fetch-site': 'cross-site', range: 'bytes=4-7' } })
   check('direct 地址：跨站也给 + Range 正常（桌面版能拖进度条）', r.status === 206 && r.body.toString() === '4567', r.status)
-  r = await get(dpath, { headers: { host: `evil.example:${port}` } })
+  r = await localGet(dpath, { headers: { host: `evil.example:${port}` } })
   check('direct 地址：Host 不是本机 → 403', r.status === 403, r.status)
-  r = await get(dpath.replace(encodeURIComponent(files.mp4), encodeURIComponent(files.m4a)))
+  r = await localGet(dpath.replace(encodeURIComponent(files.mp4), encodeURIComponent(files.m4a)))
   check('direct 地址：换个文件 → 403', r.status === 403, r.status)
   const e = Number(durl.searchParams.get('e'))
-  r = await get(dpath.replace(`e=${e}`, `e=${e + 1}`))
+  r = await localGet(dpath.replace(`e=${e}`, `e=${e + 1}`))
   check('direct 地址：改到期时间 → 403', r.status === 403, r.status)
   const old = Math.floor(Date.now() / 1000) - 10
   const stale = crypto.createHmac('sha256', secret).update(`direct\n${old}\n${files.mp4}`).digest('hex').slice(0, 32)
-  r = await get(`/dsh-video-preview/media?d=${stale}&e=${old}&p=${encodeURIComponent(files.mp4)}`)
+  r = await localGet(`/media?d=${stale}&e=${old}&p=${encodeURIComponent(files.mp4)}`)
   check('direct 地址：过期 → 403', r.status === 403, r.status)
   const far = Math.floor(Date.now() / 1000) + 30 * 24 * 3600
   const long = crypto.createHmac('sha256', secret).update(`direct\n${far}\n${files.mp4}`).digest('hex').slice(0, 32)
-  r = await get(`/dsh-video-preview/media?d=${long}&e=${far}&p=${encodeURIComponent(files.mp4)}`)
+  r = await localGet(`/media?d=${long}&e=${far}&p=${encodeURIComponent(files.mp4)}`)
   check('direct 地址：到期时间超过七天 → 403', r.status === 403, r.status)
   r = await get(media(files.mp4), { headers: { 'sec-fetch-site': 'cross-site' } })
   check('普通签名地址照旧不收跨站', r.status === 403, r.status)
@@ -286,6 +288,7 @@ try {
   })
   check('改名：旧版也在 → 新版不挂路由、不注册工具，记一条日志', effects === 0 && registered === 0 && warned.length === 1, JSON.stringify({ effects, registered, warned }))
 } finally {
+  for (const dispose of disposers.reverse()) await dispose?.()
   server.close()
   fs.rmSync(tmp, { recursive: true, force: true })
 }

@@ -260,6 +260,51 @@ function mp4(name, parts) {
   check('临时服务：看完就关', refused)
 }
 
+// A skipped moov is different from a parsed movie with zero audio tracks.
+{
+  const file = path.join(tmp, 'big-index.mp4')
+  const header = Buffer.alloc(8)
+  header.writeUInt32BE((64 << 20) + 1)
+  header.write('moov', 4)
+  fs.writeFileSync(file, header)
+  fs.truncateSync(file, header.readUInt32BE())
+  const probe = await probeFile(file)
+  check('大 moov：声轨状态为 unknown', probe.bigMoov && probe.audio === 'unknown' && !audioName(probe.audio))
+  const text = (await lookTool({}, () => null).execute({ path: file })).text
+  check('大 moov：未解码时报告声轨未知', text.includes('声轨未知') && !/没有声轨|哑的|编码手机上能放/.test(text), text)
+  let measured = 0
+  let info = { duration: 2, w: 0, h: 0 }
+  const browser = {
+    available: () => true,
+    async withPage({ url }, fn) {
+      if (typeof url === 'function') await url()
+      return fn({ eval: async (expr) => {
+        if (expr.startsWith('window.__dshLook.open(')) return info
+        if (expr.startsWith('window.__dshLook.audio(')) { measured++; return { error: 'cannot decode' } }
+        return true
+      } })
+    },
+  }
+  const observed = (await lookTool({}, () => browser).execute({ path: file })).text
+  check('大 moov：有有效时长时仍实际检测声音', measured === 1 && observed.includes('声轨未知') && !/没有声轨|哑的/.test(observed), observed)
+  for (const duration of [undefined, 0, -1, null, NaN, Infinity]) {
+    measured = 0
+    info = { duration }
+    const res = await inspect(browser, { page: 'page', src: 'src', kind: 'audio' })
+    check(`时长 ${duration}：跳过整段音频解码`, !measured && res.audio?.skipped.includes('时长未知'))
+  }
+  info = { error: 4 }
+  measured = 0
+  const bounded = await inspect(browser, { page: 'page', src: 'src', kind: 'audio', duration: 6 })
+  check('浏览器缺时长：有效文件头时长允许音频检查', measured === 1 && bounded.audio?.error === 'cannot decode')
+  measured = 0
+  const lengthy = await inspect(browser, { page: 'page', src: 'src', kind: 'audio', duration: 3600 })
+  check('文件头时长过长也跳过音频解码', measured === 0 && lengthy.audio?.skipped.includes('超过'))
+  info = { error: 0, message: 'timeout' }
+  const timedOut = (await lookTool({}, () => browser).execute({ path: path.join(tmp, 'a.mp4') })).text
+  check('浏览器打开超时（error: 0）→ 不输出「没发现问题」', timedOut.includes('浏览器打不开') && !timedOut.includes('没发现问题'), timedOut)
+}
+
 // ── 真浏览器 ─────────────────────────────────────────────────────────────────
 
 const bin = findBrowser()
@@ -267,7 +312,12 @@ if (!bin) {
   console.log('（这台电脑上没有 Chrome / Edge，跳过真浏览器测试）')
 } else {
   // 浏览器用真的用户目录（见开头 realEnv）
-  const launch = (b, args, o) => spawn(b, args, { ...o, env: realEnv })
+  const launched = new Map()
+  const launch = (bin, args, options) => {
+    const child = spawn(bin, args, { ...options, env: realEnv })
+    launched.set(child.pid, new Promise((done) => child.once('close', done)))
+    return child
+  }
   const b = createBrowser({ bin, launch })
   try {
     // 样片在 test/fixtures（make.mjs 录的）：不在测试里现录，慢机器上 MediaRecorder 录出来会变短、变黑
@@ -307,6 +357,7 @@ if (!bin) {
     check('真浏览器：能开、能看', false, e && e.message)
   } finally {
     b.destroy()
+    await Promise.all(launched.values())
   }
 }
 

@@ -19,9 +19,11 @@
 
 Play local video and audio right in the DSH (DeepSeek Harness) chat. When the model records the screen, transcodes a file or generates a voiceover, a player appears right under its reply at the end of the turn, in the same spot as in the Claude desktop app and Codex. Nothing to click, and the model doesn't have to call a special tool. You can also just say "Play ~/Movies/a.mp4".
 
-The model can "look" too: `look_video` grabs a few frames across the timeline and tiles them into one image for the model, and also measures the audio, looks for black frames and checks whether phones can play it. After making a video, the model can check its own work, and when you say "that's not right" it can see which part you mean.
+A subtitle file sitting next to the video (`.vtt` / `.srt`) is attached automatically, so you don't have to add it by hand. And when DSH can't decode the file (MKV / HEVC / AVI), or the file is big and you'd rather not scrub in a web page, one click hands it to your system player.
 
-> **In one line:** a DeepSeek Harness (DSH) plugin that plays local video and audio right in the chat. Files the model makes by recording the screen, transcoding or generating voiceovers get a player under its reply automatically; other files play with the `play_video` tool; with `look_video` the model looks at the frames and listens to the audio itself.
+The model can "look" too: `look_video` accepts a finished video — it grabs a few frames across the timeline and tiles them into one image for the model, and also checks for black frames, frozen stretches, silence and whether phones can play it. After making a video, the model can check its own work, and when you say "that's not right" it can see which part you mean.
+
+> **In one line:** a DeepSeek Harness (DSH) plugin that plays local video and audio right in the chat. Files the model makes by recording the screen, transcoding or generating voiceovers get a player under its reply automatically; a subtitle file next to the video is attached on its own; codecs DSH can't decode open in your system player with one click; with `look_video` the model accepts a finished video itself.
 >
 > **Use it for:** after "Record my screen", "Convert this video to mp4" or "Generate a voiceover", when you want to watch or listen right in the chat.
 >
@@ -40,6 +42,8 @@ On the DSH Plugins page, click Add plugin and enter the package name:
 This is an npm package. When you install by package name and DSH can't reach the official npm registry, it switches to a mirror in China (npmmirror) automatically, without going through GitHub. You can also enter the release package URL `https://github.com/OrderG-X/dsh-video-preview/releases/latest/download/dsh-video-preview.tgz`, but then GitHub must be reachable.
 
 **Restart DSH** after installing (the client code is bundled when DSH starts, so the player won't show up until you restart). The plugin appears as "Video Player" on the DSH Plugins page.
+
+**Compatibility:** DSH 0.2.2 / 0.2.3 (peer range covers 0.1–0.2.x). On a host without the `documentPreviews` service, the sidebar preview panel isn't taken over, but the player under the reply and the fallback player in the tool block keep working.
 
 **Updating:** on DSH 0.2.2 or later, open it on the Plugins page and click "Update to …". On older DSH, uninstall it and add it again as above. A new version can be installed about a day after release, because the pnpm that DSH uses skips brand-new versions by default. To get it right away, uninstall it and add the release tarball instead (a tarball install can't use Update later).
 
@@ -63,6 +67,23 @@ After one `play_video` call, the user sees:
 
 Media files the model hands over with its built-in `present` tool get a player automatically too.
 
+## Subtitles attached automatically
+
+A subtitle file sitting next to the video is attached on its own, with no manual step and no tool call:
+
+- **Which ones:** next to `a.mp4` it looks for `a.vtt` / `a.srt`; language suffixes work too (`a.zh.vtt`, `a.zh-CN.srt`, `a.en.vtt`), and `.vtt` wins
+- **How it's attached:** the player simply gets a default subtitle track, and a very light "CC" badge shows in the corner of the card; with no subtitle nothing is shown and nothing is logged
+- **No need to convert `.srt`:** the server rewrites the timings into WebVTT as it reads the file, so you don't convert anything yourself
+- **Too big is skipped:** a subtitle file over 5 MB isn't attached (that's not a subtitle, it's something else)
+
+## Open in the system player
+
+DSH's player runs on Chromium, so it can't decode MKV / HEVC / AVI, and for some large files you'd rather not scrub a progress bar in a web page. One click hands the file to your computer's default player:
+
+- **On the error card** (playback failed / format not supported): a prominent "Open in system player" button
+- **On a working player:** a small "Open externally" in the video card's top bar and in the sidebar's bottom bar, so you can switch over any time
+- **It says why when it fails:** if the file can't be opened, the reason appears next to the button instead of failing silently
+
 ## Automatic players (no tool call needed)
 
 Video / audio the model generates during the turn (screen recordings, ffmpeg / avconvert transcodes, `say` voiceovers…) gets a player attached automatically when the turn wraps up:
@@ -83,13 +104,13 @@ Just say "Play /Users/me/Movies/a.mp4" in the chat, and the model calls `play_vi
 | `autoplay` | No | Start playing automatically (browsers usually block this) |
 | `loop` | No | Loop playback |
 
-## The model watches videos itself (look_video)
+## The model accepts a finished video (look_video)
 
-The model can't read a video file directly, so `look_video` watches it for the model:
+The model can't read a video file directly, so `look_video` watches it for the model — it checks its own work after making a video:
 
 - **Contact sheet:** grabs 4–12 frames spread evenly across the duration and tiles them into one image for the model, each tile labeled with its time. It can also look at just one stretch (`from` / `to`), or get full-size frames at specific moments (`at`, up to 6)
-- **Listening:** almost silent throughout, silence at the start / end / middle, too quiet, clipping, sound on only one channel
-- **Watching:** black frames (a black first frame makes the cover black), a picture that never moves, a long frozen stretch in the middle
+- **Silence check:** almost silent throughout, silence at the start / end / middle, too quiet, clipping, sound on only one channel
+- **Black / frozen frames:** black frames (a black first frame makes the cover black), a picture that never moves, a long frozen stretch in the middle
 - **Will phones play it:** reads the mp4 / mov header (no decoding) and checks codecs (H.264 10-bit / 4:4:4, hev1, AC-3, ALAC…), a header at the end of the file (a web page has to download the whole file before playing), above 4K, an unfinished recording; for each problem it gives the ffmpeg fix
 
 How it works: the video is opened in an invisible Chrome / Edge on your machine to grab frames and decode the audio (the same setup as Design Studio's design check), about a second per look. Without Chrome / Edge installed, it gives only the file header info.
@@ -118,16 +139,17 @@ ffmpeg -i in.avi -c:v libx264 -c:a aac -movflags +faststart out.mp4   # video
 ffmpeg -i in.wma -c:a aac out.m4a                                      # audio
 ```
 
-When playback fails, a note under the player tells you which case it is: the file was moved away, there's no permission, the plugin isn't loaded (restart DSH), or the codec isn't supported (with a conversion command).
+When playback fails, a note under the player tells you which case it is: the file was moved away, there's no permission, your DSH login has expired (sign in again), the plugin isn't loaded (restart DSH), or the codec isn't supported (with a conversion command). You can also skip converting and just click "Open in system player".
 
 ## Security
 
-DSH's local web server does no authentication of its own, and any web page in a browser can reach `127.0.0.1`, so the two playback routes guard themselves:
+DSH's local web server does no authentication of its own, and any web page in a browser can reach `127.0.0.1`, so the playback routes guard themselves:
 
-- **Media files only:** decided by extension, and a symlink counts as the real file it points to; everything else gets 403.
+- **Media files only:** decided by extension, and a symlink counts as the real file it points to; everything else gets 403. Subtitles are limited to `.vtt` / `.srt` and 5 MB.
 - **Against DNS rebinding and cross-site requests:** Host must be a local name or DSH's own address; cross-site requests and any Origin other than DSH's own are rejected.
 - **Signed URLs** (`/dsh-video-preview/media`): token = HMAC(key, absolute file path). The key is stored in `~/.dsh/cache/dsh-video-preview.secret` (0600), and tokens stay valid across restarts and hosts on the same machine.
 - **Sidebar / under-the-reply URLs** (`/dsh-video-preview/preview`, no token): the login cookie is checked by DSH's own `connection` service. Older DSH versions without that service accept only local connections.
+- **Subtitles** (`/dsh-video-preview/subtitle`) and **open in the system player** (`/dsh-video-preview/open`) need the same login as playback; `open` accepts only `POST` + JSON + same-origin requests, and re-checks the file type, existence and owner before opening anything.
 
 Versions before v0.3.0 only checked the cookie name, so a web page could forge the cookie and read any file. Please upgrade.
 
@@ -142,32 +164,36 @@ look    look_video ──read file header (probe)──▶ temporary local serve
             └─headless Chrome / Edge grabs frames + decodes audio ──▶ contact sheet saved to DSH attachments; image and check results go to the model together
 routes  /dsh-video-preview/media    signed token · HTTP Range streaming (large files never loaded into memory)
         /dsh-video-preview/preview  DSH login · for the sidebar / under-the-reply player
-client  turnTail slot / documentPreviews renderer / toolview slot
+        /dsh-video-preview/subtitle sibling .vtt / .srt · .srt rewritten to WebVTT · 404 when there is none
+        /dsh-video-preview/direct   desktop only · swaps in a short-lived direct local URL, subtitle URL included
+        /dsh-video-preview/open     POST · open this file in the system's default player
+client  turnTail slot / documentPreviews renderer (optional) / toolview slot
 ```
 
-- `lib/index.js` — server: tools + deliverables events + the two streaming routes (a disk read error only drops the current request and never takes DSH down)
+- `lib/index.js` — server: tools + deliverables events + the streaming routes + subtitles + system open (a disk read error only drops the current request and never takes DSH down)
 - `lib/look.js` — look_video: picking frame times, grabbing and tiling frames and measuring audio in the browser, audio / picture problems, the text for the model
 - `lib/probe.js` — reads mp4 / mov boxes (no decoding): codecs, duration, frame rate, rotation, header position, phone compatibility rules
 - `lib/browser.js` — headless Chrome / Edge (CDP over a pipe, closed automatically when idle)
 - `lib/auto-present.js` — automatic players: digging out paths, picking new files, presenting them before the turn wraps up (anything appended after the turn ends only shows up once the conversation is reopened)
-- `lib/client.js` — the client: player under the reply / sidebar preview / tool block fallback / error diagnosis (`exports.inject` is the client **short service name**; the package name there stays pending forever)
+- `lib/client.js` — the client: player under the reply / sidebar preview / tool block fallback / sibling subtitles / system open / error diagnosis (`exports.inject` is the client **short service name**; the package name there stays pending forever, and `documentPreviews` is optional so the inline players still mount without it)
 - `locale/*.json`, `icon.svg` — the card title, description and icon on the DSH Plugins page
 - `cordis.patch.yml` — bundle patch (the `name` on the insert line must be the full package name; the client resolves the bundle by it)
 
 ## Tests
 
 ```sh
-node test/test-routes.mjs   # gatekeeping, Range, HEAD, disk read errors, the tool's format hints
-node test/test-client.mjs   # three mount points, video card / audio strip, folding, error diagnosis
-node test/test-auto.mjs     # automatic players: new / old files, reply text first, path spellings, no duplicates, replays don't act
-node test/test-look.mjs     # look_video: hand-built mp4s for the codec rules; with Chrome / Edge, samples in test/fixtures for black frames, mono, silence, frozen picture
+node test/test-routes.mjs          # gatekeeping, Range, HEAD, disk read errors, the tool's format hints
+node test/test-media-services.mjs  # dual-gen auth, sibling subtitles, desktop loopback direct server, system player open, FD pinning
+node test/test-client.mjs          # three mount points, video card / audio strip, folding, error diagnosis (401/403 split & strict inject)
+node test/test-client-desktop.mjs  # desktop direct URL, falling back when direct fails, subtitle mounted as the default track
+node test/test-auto.mjs            # automatic players: new / old files, reply text first, path spellings, no duplicates, replays don't act
+node test/test-look.mjs            # look_video: hand-built mp4s for the codec rules; with Chrome / Edge, samples in test/fixtures for black frames, mono, silence, frozen picture
+node test/test-browser.mjs         # headless browser concurrent startup, graceful shutdown, CDP frame cap, queue cancellation
 ```
 
 ## Verified
 
-End-to-end on the DeepSeek Harness 0.2.1-rc.2 desktop app: the player under the reply (mp4 / HEVC mov / m4a, Chinese file names), sidebar preview and playback, the conversion hint for avi, the error after a file is moved away; requests with a forged login cookie are rejected; m4a and mp4 files the model made with say / avconvert (including Chinese file names with spaces), without calling `play_video`, got a player live at the end of the turn and played; video card hover preview / click to play / download, audio strip playback, folding and expanding with more than 3, and the colors in both light and dark themes.
-
-`look_video` was tested on the DSH desktop app on the same machine with DeepSeek-V4.1-Flash: asked to check three videos for problems, the model called `look_video` on each of the three files by itself and reported the black frames, the clipping, and that the HEVC / WebM files won't play elsewhere. Asked whether something flashed around 1 second, the model used `from` / `to` to look at that short stretch frame by frame and answered in 11 seconds: a hard cut from black to a bright color.
+Verified against real DeepSeek Harness `0.2.2-rc.5` and `0.2.3-alpha.3` installations (`dsh-compat.mjs`: install, backend boot, zero frontend errors in headless Chrome) plus the automated test suites above: inline players under the reply, sidebar preview and playback, transcode hints + system-player button for unsupported containers (AVI/WMV/MKV/HEVC), automatic sibling subtitles (`.vtt`/`.srt` with language suffixes), desktop loopback Range seeking, separated 401 vs 403 diagnostics, optional `documentPreviews` degradation, and headless Chrome `look_video` checks for black frames, silence, frozen frames and phone compatibility.
 
 Reference implementations: [@goodandready/dsh-image-gen](https://www.npmjs.com/package/@goodandready/dsh-image-gen) (the client plugin pattern) and the official `dsh-tool-present` (the deliverables channel).
 

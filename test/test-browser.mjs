@@ -6,12 +6,13 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 
-const { createBrowser } = await import(new URL('../lib/browser.js', import.meta.url))
+const { createBrowser, frameReader } = await import(new URL('../lib/browser.js', import.meta.url))
 
 /** 会走完 withPage 的假浏览器：log 记下收到的指令、强杀信号；log.stuck 时不理 Browser.close（只能强杀） */
 function pageLaunch(log, { pid = 1, killDelay = 1 } = {}) {
   let opened = 0
-  const launch = () => {
+  const launch = (_bin, _args, opts) => {
+    log.env = opts.env
     opened++
     const p = new EventEmitter()
     const input = new PassThrough()
@@ -28,7 +29,10 @@ function pageLaunch(log, { pid = 1, killDelay = 1 } = {}) {
         buf = buf.slice(i + 1)
         log.push(msg.method)
         const r = (result) => output.write(JSON.stringify({ id: msg.id, result }) + '\0')
-        if (msg.method === 'Target.createTarget') r({ targetId: 'T1' })
+        if (msg.method === 'Browser.getVersion' && log.cold) log.ready = () => r({})
+        else if (msg.method === 'Target.closeTarget' && log.holdClose) log.holdClose.push(() => r({ success: true }))
+        else if (msg.method === 'Runtime.evaluate' && log.holdEval) { /* wait for cancellation */ }
+        else if (msg.method === 'Target.createTarget') r({ targetId: 'T1' })
         else if (msg.method === 'Target.attachToTarget') r({ sessionId: 'S1' })
         else if (msg.method === 'Page.navigate') {
           r({ frameId: 'T1' })
@@ -75,7 +79,7 @@ test('关浏览器：不肯自己退的到点强杀；关的途中新来的等�
 test('关浏览器（Windows）：taskkill 还没杀完时来的新任务，等旧的退了再开一个', async () => {
   const log = []
   const { launch, opened } = pageLaunch(log, { killDelay: 150 })
-  const b = createBrowser({ bin: '/fake/chrome', launch, platform: 'win32', idleMs: 10, log: () => {} })
+  const b = createBrowser({ bin: '/fake/chrome', launch, platform: 'win32', idleMs: 10, run: (_cmd, _args, done) => done(new Error('simulated')) })
   try {
     await b.withPage({ url: 'http://127.0.0.1:9/a.html', w: 100, h: 100 }, async () => 'x')
     await wait(60)
@@ -83,4 +87,116 @@ test('关浏览器（Windows）：taskkill 还没杀完时来的新任务，等�
     assert.equal(during, 'ran')
     assert.equal(opened(), 2)
   } finally { b.destroy(); await wait(200) }
+})
+
+const pageOptions = { url: 'http://127.0.0.1/test', w: 100, h: 100 }
+async function until(check) {
+  const deadline = Date.now() + 2000
+  while (!check()) {
+    if (Date.now() > deadline) assert.fail('timed out waiting for browser state')
+    await wait(2)
+  }
+}
+
+test('concurrent cold starts wait for Browser.getVersion; Windows uses the OS account home', async (t) => {
+  const { userInfo } = await import('node:os')
+  const log = []
+  log.cold = true
+  const { launch, opened } = pageLaunch(log)
+  const b = createBrowser({ bin: '/fake/chrome', launch, platform: 'win32', run: (_bin, _args, cb) => cb(Error('simulated')) })
+  t.after(() => b.destroy())
+  const first = b.withPage(pageOptions, () => 1)
+  await until(() => log.ready)
+  const second = b.withPage(pageOptions, () => 2)
+  await wait(5)
+  assert.equal(b.running(), false)
+  assert.deepEqual([...log], ['Browser.getVersion'])
+  assert.equal(log.env.USERPROFILE, userInfo().homedir)
+  log.ready()
+  assert.deepEqual(await Promise.all([first, second]), [1, 2])
+  assert.equal(opened(), 1)
+})
+
+test('queued page URLs stay lazy until a previous Target.closeTarget is acknowledged', async (t) => {
+  const log = []
+  const closing = []
+  log.holdClose = closing
+  const b = createBrowser({ bin: '/fake/chrome', launch: pageLaunch(log).launch, platform: 'linux' })
+  t.after(() => b.destroy())
+  const started = []
+  const run = (i) => b.withPage({ ...pageOptions, url: () => { started.push(i); return pageOptions.url } }, () => i)
+  const four = [0, 1, 2, 3].map(run)
+  await until(() => closing.length === 3)
+  assert.deepEqual(started, [0, 1, 2])
+  assert.equal(log.filter((m) => m === 'Target.createTarget').length, 3)
+  log.holdClose = null
+  for (const confirm of closing) confirm()
+  assert.deepEqual(await Promise.all(four), [0, 1, 2, 3])
+  assert.deepEqual(started, [0, 1, 2, 3])
+})
+
+test('CDP bounds each frame across chunks, discards an oversized frame, and parses subsequent frames', () => {
+  const messages = []
+  const errors = []
+  const read = frameReader((m) => messages.push(m), (err) => errors.push(err.message), 9)
+  read(Buffer.from('{"id":'))
+  read(Buffer.from('1}\0{"id":22}\0'))
+  read(Buffer.from('{"id":3333'))
+  read(Buffer.from('}\0{"id":4}\0this is much too large\0{"id":5}\0'))
+  assert.deepEqual(messages, [{ id: 1 }, { id: 22 }, { id: 4 }, { id: 5 }])
+  assert.deepEqual(errors, ['CDP frame too large', 'CDP frame too large'])
+})
+
+test('look_video queue cancellation and total deadline skip the listener; active cancellation closes it', async (t) => {
+  const fs = await import('node:fs/promises')
+  const os = (await import('node:os')).default
+  const path = await import('node:path')
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dvp-look-cancel-'))
+  t.after(() => fs.rm(dir, { recursive: true, force: true }))
+  t.mock.method(os, 'homedir', () => dir)
+  const { lookTool, serveOne } = await import('../lib/index.js')
+  const file = path.join(dir, 'music.wav')
+  await fs.writeFile(file, 'media')
+  const log = []
+  log.holdEval = true
+  const b = createBrowser({ bin: '/fake/chrome', launch: pageLaunch(log).launch, platform: 'linux' })
+  t.after(() => b.destroy())
+  const urls = []
+  const serve = async (p) => {
+    const s = await serveOne(p)
+    urls.push(s.page)
+    return s
+  }
+  const tool = lookTool({}, () => b, { serve })
+  const deadline = lookTool({}, () => b, { serve, timeoutMs: 100 })
+  assert.match(tool.description, /成片验收/)
+  let holders = 0
+  const gate = Promise.withResolvers()
+  const held = Promise.all([1, 2, 3].map(() => b.withPage(pageOptions, async () => { holders++; await gate.promise })))
+  try {
+    await until(() => holders === 3)
+    const ctl = new AbortController()
+    const queued = tool.execute({ path: file }, { signal: ctl.signal })
+    const expired = deadline.execute({ path: file })
+    await wait(15)
+    ctl.abort(Error('user cancelled'))
+    await assert.rejects(queued, /user cancelled/)
+    await assert.rejects(expired, /超时/)
+    assert.deepEqual(urls, [])
+  } finally {
+    gate.resolve()
+    await held
+  }
+  const ctl = new AbortController()
+  const active = tool.execute({ path: file }, { signal: ctl.signal })
+  await until(() => log.includes('Runtime.evaluate'))
+  assert.equal(urls.length, 1)
+  assert.equal((await fetch(urls[0])).status, 200)
+  ctl.abort(Error('stop current job'))
+  await assert.rejects(active, /stop current job/)
+  await assert.rejects(fetch(urls[0]))
+  await assert.rejects(deadline.execute({ path: file }), /超时/)
+  assert.equal(urls.length, 2)
+  await assert.rejects(fetch(urls[1]))
+  assert.equal(await b.withPage(pageOptions, () => 'slot available'), 'slot available')
 })
