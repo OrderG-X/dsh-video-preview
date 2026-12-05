@@ -1,0 +1,23 @@
+# DSH Video Preview
+
+> DeepSeek Harness (DSH) plugin for inline playback of local video and audio, with automatic sibling subtitles and a system-player option for video.
+
+- Package: [`@orderg-x/dsh-video-preview`](https://www.npmjs.com/package/@orderg-x/dsh-video-preview)
+- Repository version: `0.6.0`
+- Repository: https://github.com/OrderG-X/dsh-video-preview
+- Author: OrderG-X
+- License: MIT
+
+## Install
+
+In DSH, open Plugins → Add plugin, enter `@orderg-x/dsh-video-preview`, and restart DSH.
+
+## Tools
+
+- `play_video` presents a local video or audio file in the conversation.
+- `look_video` samples frames and checks for black or frozen frames, quiet or clipped audio, and phone compatibility. Visual and audio inspection uses a local Chromium browser.
+
+## Docs
+
+- [中文文档](https://github.com/OrderG-X/dsh-video-preview/blob/main/README.md)
+- [English documentation](https://github.com/OrderG-X/dsh-video-preview/blob/main/README.en.md)
