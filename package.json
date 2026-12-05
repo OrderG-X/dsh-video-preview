@@ -7,6 +7,8 @@
   },
   "description": "Inline video and audio playback for DeepSeek Harness: a play_video tool plus a native player under the reply and in the sidebar with automatic sibling subtitles (.vtt/.srt) and one-click system-player opening, served by a guarded Range-capable route, plus look_video for finished-video QC (black frames, silence, phone compatibility).",
   "license": "MIT",
+  "author": "OrderG-X",
+  "homepage": "https://github.com/OrderG-X/dsh-video-preview",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/OrderG-X/dsh-video-preview.git"
