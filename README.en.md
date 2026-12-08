@@ -57,12 +57,12 @@ DSH's message renderer only has text / image / file / table blocks, **no video**
 
 After one `play_video` call, the user sees:
 
-1. **A player under the reply** (the main spot): small cards, one per row
-   - A video shows only the picture (200px tall, original aspect ratio), with the duration in a corner. Hover to preview it muted and reveal the file name / size / Download; click to play it from the start with sound
-   - Audio is a thin strip: a round play button, file name, size, duration and a draggable progress bar
-   - More than 3 are first folded into "N more media files"; only one plays sound at a time
-   - Colors, corner radius and fonts use DSH's own design variables, so they follow the light/dark theme
-2. **The deliverable file chip:** preview it in the sidebar to open a full-size player (DSH itself lists mp4 as not previewable; the plugin takes over here)
+1. **A player under the reply** (the main spot) — unified custom cards with a responsive 2-column grid for multiple videos:
+   - **Video cards:** sized to the video's true aspect ratio (~236px tall for landscape, up to 320px for portrait) with a persistent info bar underneath (file name, format badge, duration, size, CC badge). Hover for 250ms to preview muted; click for custom frosted-glass controls (buffered scrubber with hover timestamp, `0.5×–2×` speed, volume slider, CC toggle, PiP, fullscreen, full keyboard shortcuts). Top bar switches smoothly between **enlarge**, **theater lightbox**, **sidebar**, **floating window**, **open externally**, and download.
+   - **Audio cards:** round play button + on-demand 64-bar real waveform scrubber (for files ≤15 MB and ≤8 min, falling back cleanly to a sleek track) + ±10s skip, `1×–2×` speed, volume, loop, sidebar / floating window, open externally, and download.
+   - More than 4 are folded into "N more media files"; only one plays sound across the whole app at a time.
+   - Colors, corner radius and fonts use DSH's own `--dsw-*` design tokens in both inline cards and sidebar/floating panes, following light/dark themes seamlessly.
+2. **Sidebar & floating window:** open any video or audio full-size in DSH's right sidebar or a draggable floating panel (docked themed video controls and a centered waveform audio stage; DSH itself marks mp4/mp3 as not previewable).
 3. **A small player inside the tool block** (fallback): visible once you expand the tool call block
 
 Media files the model hands over with its built-in `present` tool get a player automatically too.
@@ -80,8 +80,8 @@ A subtitle file sitting next to the video is attached on its own, with no manual
 
 DSH's player runs on Chromium, so it can't decode MKV / HEVC / AVI, and for some large files you'd rather not scrub a progress bar in a web page. One click hands the file to your computer's default player:
 
-- **On the error card** (playback failed / format not supported): a prominent "Open in system player" button
-- **On a working player:** a small "Open externally" in the video card's top bar and in the sidebar's bottom bar, so you can switch over any time
+- **On the error card** (playback failed / format not supported): a clean unsupported notice with a prominent "Open in system player" button
+- **On a working player:** an "Open externally" button in the video top bar, audio controls, and sidebar bottom bar, so you can switch over any time
 - **It says why when it fails:** if the file can't be opened, the reason appears next to the button instead of failing silently
 
 ## Automatic players (no tool call needed)
@@ -129,8 +129,8 @@ DSH's player runs on Chromium, so Chromium decides what plays:
 | | Formats |
 | --- | --- |
 | Plays | Video mp4 / m4v / mov / webm / ogv, audio mp3 / wav / ogg / m4a / aac / flac / opus |
-| Depends on codec | mkv / 3gp: depends on the codecs inside the file; if it can't play, a note under the player says so and gives a conversion command |
-| Won't play | avi / flv / wmv / wma / ts / mpg / rmvb and so on: `play_video` says so right away and gives a conversion command |
+| Depends on codec | mkv / 3gp: depends on the codecs inside the file; if it can't play, a short notice says it isn't supported and offers "Open in system player" |
+| Won't play | avi / flv / wmv / wma / ts / mpg / rmvb and so on: shown as unsupported with "Open in system player" (`play_video` still tells the model how to transcode if needed) |
 
 To convert (requires [ffmpeg](https://ffmpeg.org/); on macOS, `brew install ffmpeg`):
 
@@ -139,7 +139,7 @@ ffmpeg -i in.avi -c:v libx264 -c:a aac -movflags +faststart out.mp4   # video
 ffmpeg -i in.wma -c:a aac out.m4a                                      # audio
 ```
 
-When playback fails, a note under the player tells you which case it is: the file was moved away, there's no permission, your DSH login has expired (sign in again), the plugin isn't loaded (restart DSH), or the codec isn't supported (with a conversion command). You can also skip converting and just click "Open in system player".
+When playback fails, a short note under the player tells you which case it is: the file was moved away, there's no permission, your DSH login has expired (sign in again), the plugin isn't loaded (restart DSH), or the format isn't supported. Just click "Open in system player" when a format can't play in-app.
 
 ## Security
 

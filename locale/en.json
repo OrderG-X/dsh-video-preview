@@ -2,6 +2,6 @@
   "meta": {
     "title": "Video Player",
     "detail": "README.en.md",
-    "description": "Plays local video and audio right in the chat: recordings and voiceovers the model makes get a player under the reply automatically, and open full-size in the sidebar. A subtitle file sitting next to the video (.vtt / .srt) is attached automatically, and codecs DSH can't decode (MKV / HEVC / AVI) open in your system player with one click. The model can also check a finished video itself: black frames, frozen stretches, silence and phone compatibility."
+    "description": "Unified custom video and audio player for DSH: frosted-glass video controls with inline enlarge, theater lightbox, sidebar and floating window modes; waveform audio cards and a themed sidebar audio stage. Sibling subtitles (.vtt / .srt) attach automatically, unsupported codecs open in your system player in one click, and look_video lets the model inspect finished videos."
   }
 }
