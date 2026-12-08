@@ -1,11 +1,11 @@
 {
   "name": "@orderg-x/dsh-video-preview",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "type": "module",
   "scripts": {
     "test": "node --test --test-concurrency=1 test/*.mjs"
   },
-  "description": "Inline video and audio playback for DeepSeek Harness: a play_video tool plus a native player under the reply and in the sidebar with automatic sibling subtitles (.vtt/.srt) and one-click system-player opening, served by a guarded Range-capable route, plus look_video for finished-video QC (black frames, silence, phone compatibility).",
+  "description": "Inline video and audio player for DeepSeek Harness: unified custom frosted-glass video controls with enlarge, theater lightbox, sidebar & floating window modes, real-waveform audio cards and themed audio stage, automatic sibling subtitles (.vtt/.srt), one-click system-player opening, plus look_video for finished-video QC.",
   "license": "MIT",
   "author": "OrderG-X",
   "homepage": "https://github.com/OrderG-X/dsh-video-preview",

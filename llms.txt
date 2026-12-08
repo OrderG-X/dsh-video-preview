@@ -3,7 +3,7 @@
 > DeepSeek Harness (DSH) plugin for inline playback of local video and audio, with automatic sibling subtitles and a system-player option for video.
 
 - Package: [`@orderg-x/dsh-video-preview`](https://www.npmjs.com/package/@orderg-x/dsh-video-preview)
-- Repository version: `0.6.1`
+- Repository version: `0.7.0`
 - Repository: https://github.com/OrderG-X/dsh-video-preview
 - Author: OrderG-X
 - License: MIT
