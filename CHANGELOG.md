@@ -2,6 +2,13 @@
 
 本文件汇总 `dsh-video-preview` 历次正式发布记录，完整安装包与附件见 [GitHub Releases](https://github.com/OrderG-X/dsh-video-preview/releases)。
 
+## [v0.7.1](https://github.com/OrderG-X/dsh-video-preview/releases/tag/v0.7.1) — 兼容 DSH 0.3.0-rc.1（2026-12-12）
+
+- 保留现有 DSH 0.1 / 0.2 兼容范围，只增加实测通过的 0.3.0-rc.1。
+- 在新旧两版 DSH 网页真实对话中验证了播放、拖进度和取帧。macOS 和 Windows 的安装启动检查均通过。
+
+Supports DSH 0.3.0-rc.1 without changing the existing compatibility ranges. Verified playback, seeking, and frame extraction in DSH Web chat.
+
 ## [v0.7.0](https://github.com/OrderG-X/dsh-video-preview/releases/tag/v0.7.0) — 统一自研视听播放器、四形态大窗、真实波形音频台与深浅主题融合（2026-12-08）
 
 - **统一自研视频控制条与四形态观看窗口**：
