@@ -95,6 +95,14 @@ function check(name, ok, extra = '') {
 }
 
 try {
+  // 仅放行实际跑过的 0.3 候选版，保留 0.1 / 0.2 分支。升级宿主前需重测真实对话。
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  const peer = '@deepseek-ai/dsh-tools'
+  const ranges = pkg.peerDependencies[peer].split('||').map((s) => s.trim())
+  check('DSH：工具依赖可选，0.3 仅声明 rc.1', pkg.peerDependenciesMeta[peer].optional === true &&
+    ranges.length === 3 && ranges.includes('>=0.1.0-rc.1 <0.2.0-0') &&
+    ranges.includes('>=0.2.0-rc.1 <0.3.0-0') && ranges.includes('0.3.0-rc.1'))
+
   // ── media（带签名）──
   let r = await get(media(files.mp4))
   check('media：签名对 → 200 + 整个文件 + 标记头', r.status === 200 && r.body.equals(body) && r.headers['x-dsh-video-preview'] === '@orderg-x/dsh-video-preview', r.status)
@@ -236,9 +244,18 @@ try {
   // ── play_video 工具 ──
   const tool = tools.get('play_video')
   const exec = { callId: 'c1', agent: { session: { header: { cwd: tmp }, append: (type, data) => appended.push({ type, data }) } } }
-  const out = await tool.execute({ path: files.mp4, title: '样片', loop: true }, exec)
+  const args = { path: files.mp4, title: '样片', loop: true }
+  const out = await tool.execute(args, exec)
+  const [rendered] = tool.output.render(args, out)
+  check('工具：play_video 的文本回执包含独立一行的签名地址',
+    rendered.type === 'text' && rendered.text.split('\n').includes(out.url))
+  const ref = { id: 'frame-sheet' }
+  const blocks = tools.get('look_video').output.render({}, { text: '4 帧', images: [ref] })
+  check('工具：look_video 把文字和抽帧附件交给宿主',
+    blocks.length === 2 && blocks[0].type === 'text' && blocks[0].text === '4 帧' &&
+    blocks[1].type === 'image' && blocks[1].attachment.id === ref.id)
   check('工具：mp4 → 带签名的地址', out.url === media(files.mp4) && out.kind === 'video', out.url)
-  check('工具：作为交付文件呈现', appended.length === 1 && appended[0].type === 'deliverables/presented' && appended[0].data.turn === 3)
+  check('工具：作为交付文件呈现', appended.length === 1 && appended[0].type === 'deliverables/presented' && appended[0].data.turn === 3 && appended[0].data.callId === exec.callId)
   const pf = appended[0] && appended[0].data.files[0]
   check('工具：title / loop 跟着交付文件走（回复下方的播放器要读）', pf && pf.path === files.mp4 && pf.title === '样片' && pf.loop === true && !('autoplay' in pf), JSON.stringify(pf))
 

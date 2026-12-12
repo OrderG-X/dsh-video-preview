@@ -195,6 +195,8 @@ node test/test-browser.mjs         # 无头浏览器并发冷启、优雅关闭�
 
 ## 已验证
 
+DSH 0.3 系列目前仅声明支持 `0.3.0-rc.1`。在 macOS 上用该版本和 `0.2.2-rc.5` 分别安装插件，以本地模拟模型驱动真实 DSH Web 对话：`play_video` 在回复下方呈现播放器，`look_video` 返回四帧拼图；无头 Chrome 播放 WebM 样片、暂停、跳至 60% 并续播，Range 请求返回 206。此项检查未覆盖桌面壳。
+
 通过 DSH `0.2.2-rc.5` 与 `0.2.3-alpha.3` 双版本真机启动兼容检查（安装、服务端启动、无头浏览器前端无报错），并覆盖上述自动化测试：回复下方播放器、侧边栏预览与播放、avi/wma 等不支持格式的转码提示与系统打开入口、同名字幕自动挂载（`.vtt` / `.srt` 含语言后缀，`.srt` 实时转 WebVTT）、桌面端回环直连与 Range 拖动、401 与 403 分开提示、无 `documentPreviews` 宿主降级挂载，以及 `look_video` 在无头 Chrome 下的黑帧/静音/卡帧/编码兼容检查。
 
 参考实现：[@goodandready/dsh-image-gen](https://www.npmjs.com/package/@goodandready/dsh-image-gen)（客户端插件套路）与官方 `dsh-tool-present`（deliverables 通道）。
