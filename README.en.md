@@ -193,6 +193,8 @@ node test/test-browser.mjs         # headless browser concurrent startup, gracef
 
 ## Verified
 
+For DSH 0.3, only `0.3.0-rc.1` is declared compatible. On macOS, both this version and `0.2.2-rc.5` were tested with a local model stub driving a real DSH Web conversation. `play_video` displayed a player below the reply and `look_video` returned a four-frame contact sheet. In headless Chrome the inline player played, paused, sought to 60% and resumed a WebM clip; a Range request returned 206. This check did not cover the desktop shell.
+
 Verified against real DeepSeek Harness `0.2.2-rc.5` and `0.2.3-alpha.3` installations (`dsh-compat.mjs`: install, backend boot, zero frontend errors in headless Chrome) plus the automated test suites above: inline players under the reply, sidebar preview and playback, transcode hints + system-player button for unsupported containers (AVI/WMV/MKV/HEVC), automatic sibling subtitles (`.vtt`/`.srt` with language suffixes), desktop loopback Range seeking, separated 401 vs 403 diagnostics, optional `documentPreviews` degradation, and headless Chrome `look_video` checks for black frames, silence, frozen frames and phone compatibility.
 
 Reference implementations: [@goodandready/dsh-image-gen](https://www.npmjs.com/package/@goodandready/dsh-image-gen) (the client plugin pattern) and the official `dsh-tool-present` (the deliverables channel).
