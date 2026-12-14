@@ -9,6 +9,8 @@ import http from 'node:http'
 import { spawn, spawnSync } from 'node:child_process'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
+import { createRequire } from 'node:module'
+import { pathToFileURL } from 'node:url'
 import { findBrowser, frameReader } from '../lib/browser.js'
 
 const { values: args } = parseArgs({ options: { dsh: { type: 'string', default: 'next' }, 'cli-dir': { type: 'string' } } })
@@ -149,6 +151,18 @@ try {
   const version = JSON.parse(fs.readFileSync(path.join(cliDir, 'package.json'))).version
   console.log('DSH', version, process.platform)
   if (/^\d/.test(args.dsh)) assert.equal(version, args.dsh)
+  // 直接使用所装 DSH 的校验器：它会检查可选 peer，并在 semver 范围中计入预发布版。
+  const fromCli = createRequire(path.join(cliDir, 'package.json'))
+  const boot = fromCli.resolve('@deepseek-ai/dsh-app-boot')
+  const { evaluatePluginCompatibility } = await import(pathToFileURL(boot).href)
+  const manifest = JSON.parse(fs.readFileSync(path.join(root, 'package.json')))
+  for (const v of ['0.1.0-rc.1', '0.2.2-rc.5', '0.3.0-rc.1', '0.3.0-rc.2', '0.3.0-rc.3', '0.3.0', '0.3.1', '0.3.99']) {
+    assert.equal(evaluatePluginCompatibility(manifest, {}, v), undefined, '应放行 ' + v)
+  }
+  for (const v of ['0.3.0-alpha.1', '0.4.0-alpha.1', '0.4.0-rc.1', '0.4.0']) {
+    assert.equal(evaluatePluginCompatibility(manifest, {}, v)?.exempted, false, '应拦截 ' + v)
+  }
+  console.log('✓ DSH 版本边界：8 个放行，4 个拒绝')
   const bin = path.join(cliDir, 'lib/bin.js')
   const key = Object.keys(env).find(k => k.toUpperCase() === 'PATH') || 'PATH'
   env[key] = path.join(cli, 'node_modules/.bin') + path.delimiter + env[key]

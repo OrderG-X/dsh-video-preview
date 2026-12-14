@@ -95,13 +95,13 @@ function check(name, ok, extra = '') {
 }
 
 try {
-  // 仅放行实际跑过的 0.3 候选版，保留 0.1 / 0.2 分支。升级宿主前需重测真实对话。
+  // 保留旧范围，0.3 从 rc.1 起放行；行为边界由 e2e/video.mjs 调用官方校验器验证。
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   const peer = '@deepseek-ai/dsh-tools'
   const ranges = pkg.peerDependencies[peer].split('||').map((s) => s.trim())
-  check('DSH：工具依赖可选，0.3 仅声明 rc.1 和 rc.2', pkg.peerDependenciesMeta[peer].optional === true &&
-    ranges.length === 4 && ranges.includes('>=0.1.0-rc.1 <0.2.0-0') &&
-    ranges.includes('>=0.2.0-rc.1 <0.3.0-0') && ranges.includes('0.3.0-rc.1') && ranges.includes('0.3.0-rc.2'))
+  check('DSH：工具依赖可选，0.3 从 rc.1 起放行且不跨到 0.4', pkg.peerDependenciesMeta[peer].optional === true &&
+    ranges.length === 3 && ranges.includes('>=0.1.0-rc.1 <0.2.0-0') &&
+    ranges.includes('>=0.2.0-rc.1 <0.3.0-0') && ranges.includes('>=0.3.0-rc.1 <0.4.0-0'))
 
   // ── media（带签名）──
   let r = await get(media(files.mp4))

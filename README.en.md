@@ -193,7 +193,7 @@ node test/test-browser.mjs         # headless browser concurrent startup, gracef
 
 ## Verified
 
-For DSH 0.3 the declared versions are `0.3.0-rc.1` and `0.3.0-rc.2`. Run `node e2e/video.mjs --dsh 0.3.0-rc.2` with npm and Chrome or Edge. It installs the plugin in an isolated DSH Web profile, drives the real `play_video` tool with a local model stub, clicks the inline WebM preview, and checks playback time and video frames.
+For DSH 0.3 the declared range is `>=0.3.0-rc.1 <0.4.0-0`; existing 0.1 and 0.2 ranges are unchanged. This is an installation policy, not proof that future builds have passed playback tests. Run `node e2e/video.mjs --dsh 0.3.0-rc.2` with npm and Chrome or Edge. It installs the plugin in an isolated DSH Web profile, drives the real `play_video` tool with a local model stub, clicks the inline WebM preview, and checks playback time and video frames.
 
 Previously on macOS, both `0.3.0-rc.1` and `0.2.2-rc.5` were tested with a local model stub driving a real DSH Web conversation. `play_video` displayed a player below the reply and `look_video` returned a four-frame contact sheet. In headless Chrome the inline player played, paused, sought to 60% and resumed a WebM clip; a Range request returned 206. This check did not cover the desktop shell.
 
