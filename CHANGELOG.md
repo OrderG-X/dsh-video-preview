@@ -2,6 +2,13 @@
 
 本文件汇总 `dsh-video-preview` 历次正式发布记录，完整安装包与附件见 [GitHub Releases](https://github.com/OrderG-X/dsh-video-preview/releases)。
 
+## [v0.7.2](https://github.com/OrderG-X/dsh-video-preview/releases/tag/v0.7.2) — 兼容 DSH 0.3.x（2026-12-14）
+
+- 从 DSH 0.3.0-rc.1 起放行 0.3.x，保留原有 0.1 / 0.2 范围，不放行 0.4 预览版。
+- 建议先更新插件，再升级 DSH。macOS 和 Windows 均通过 rc.1、rc.2 安装启动测试及 rc.2 网页版对话内视频实播测试。后续自动跟测 next 的播放链路。
+
+Supports DSH 0.3.x from rc.1, preserving the previous 0.1 and 0.2 ranges. Update the plugin before upgrading DSH. Verified installation on rc.1 and rc.2 and inline Web playback on rc.2 on macOS and Windows.
+
 ## [v0.7.1](https://github.com/OrderG-X/dsh-video-preview/releases/tag/v0.7.1) — 兼容 DSH 0.3.0-rc.1（2026-12-12）
 
 - 保留现有 DSH 0.1 / 0.2 兼容范围，只增加实测通过的 0.3.0-rc.1。
