@@ -99,9 +99,9 @@ try {
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   const peer = '@deepseek-ai/dsh-tools'
   const ranges = pkg.peerDependencies[peer].split('||').map((s) => s.trim())
-  check('DSH：工具依赖可选，0.3 仅声明 rc.1', pkg.peerDependenciesMeta[peer].optional === true &&
-    ranges.length === 3 && ranges.includes('>=0.1.0-rc.1 <0.2.0-0') &&
-    ranges.includes('>=0.2.0-rc.1 <0.3.0-0') && ranges.includes('0.3.0-rc.1'))
+  check('DSH：工具依赖可选，0.3 仅声明 rc.1 和 rc.2', pkg.peerDependenciesMeta[peer].optional === true &&
+    ranges.length === 4 && ranges.includes('>=0.1.0-rc.1 <0.2.0-0') &&
+    ranges.includes('>=0.2.0-rc.1 <0.3.0-0') && ranges.includes('0.3.0-rc.1') && ranges.includes('0.3.0-rc.2'))
 
   // ── media（带签名）──
   let r = await get(media(files.mp4))
