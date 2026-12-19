@@ -6,8 +6,9 @@
 
 - DSH 放在带路径的反向代理后面时（比如 NAS 的 `/app/Harness/dsh/`），对话里的视频和音频、侧边栏预览、字幕、下载都能正常用，以前的聊天记录里的视频也一样。
 - 直接用本机地址打开的不受影响。
+- 已知限制：网页用 HTTPS、反向代理再用 HTTP 转给 DSH 时，「用系统播放器打开」仍会被来源校验拒绝（以前就是这样，这版没有改）。
 
-When DSH sits behind a reverse proxy with a path prefix (for example `/app/Harness/dsh/` on a NAS), inline video and audio, sidebar previews, subtitles and downloads now work, including media in existing chats. Opening DSH at the root is unchanged.
+When DSH sits behind a reverse proxy with a path prefix (for example `/app/Harness/dsh/` on a NAS), inline video and audio, sidebar previews, subtitles and downloads now work, including media in existing chats. Opening DSH at the root is unchanged. Known limitation, unchanged in this release: opening a file in the system player is still refused by the origin check when the proxy serves HTTPS but forwards plain HTTP to DSH.
 
 ## [v0.7.2](https://github.com/OrderG-X/dsh-video-preview/releases/tag/v0.7.2) — 兼容 DSH 0.3.x（2026-12-14）
 
