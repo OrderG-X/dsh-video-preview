@@ -2,6 +2,13 @@
 
 本文件汇总 `dsh-video-preview` 历次正式发布记录，完整安装包与附件见 [GitHub Releases](https://github.com/OrderG-X/dsh-video-preview/releases)。
 
+## [v0.7.3](https://github.com/OrderG-X/dsh-video-preview/releases/tag/v0.7.3) — 支持从子路径打开 DSH（2026-12-19）
+
+- DSH 放在带路径的反向代理后面时（比如 NAS 的 `/app/Harness/dsh/`），对话里的视频和音频、侧边栏预览、字幕、下载都能正常用，以前的聊天记录里的视频也一样。
+- 直接用本机地址打开的不受影响。
+
+When DSH sits behind a reverse proxy with a path prefix (for example `/app/Harness/dsh/` on a NAS), inline video and audio, sidebar previews, subtitles and downloads now work, including media in existing chats. Opening DSH at the root is unchanged.
+
 ## [v0.7.2](https://github.com/OrderG-X/dsh-video-preview/releases/tag/v0.7.2) — 兼容 DSH 0.3.x（2026-12-14）
 
 - 从 DSH 0.3.0-rc.1 起放行 0.3.x，保留原有 0.1 / 0.2 范围，不放行 0.4 预览版。
