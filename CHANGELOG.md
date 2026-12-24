@@ -2,6 +2,14 @@
 
 本文件汇总 `dsh-video-preview` 历次正式发布记录，完整安装包与附件见 [GitHub Releases](https://github.com/OrderG-X/dsh-video-preview/releases)。
 
+## v0.7.4 — 未发布 / Unreleased
+
+- 新增 DSH 0.4.x 安装声明，含预发行版，不含 0.5；保留之前的支持范围。尚未发布的宿主版本需持续跟测，不能把声明当作实测结果。
+- 修复当前宿主打开侧栏/悬浮窗时错误使用无会话归属的文件地址；没有新版会话接口的旧宿主继续使用原文件地址。
+- 扩充真实 DSH Web 对话回归：点击内联及侧栏播放器，检查视频持续解码。
+
+Admits the DSH 0.4 series including previews, excluding 0.5 and preserving earlier ranges. Uses the mounted session's file address for sidebar and floating-window navigation, with the original address retained for older hosts. Extends the isolated real-host regression to play both inline and sidebar video. Admission does not imply validation of future host builds.
+
 ## [v0.7.3](https://github.com/OrderG-X/dsh-video-preview/releases/tag/v0.7.3) — 支持从子路径打开 DSH（2026-12-19）
 
 - DSH 放在带路径的反向代理后面时（比如 NAS 的 `/app/Harness/dsh/`），对话里的视频和音频、侧边栏预览、字幕、下载不再因为地址少了这段路径而报 404，以前的聊天记录里的视频也一样。
