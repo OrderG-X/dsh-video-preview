@@ -8,9 +8,8 @@ jobs:
   playback:
     strategy:
       fail-fast: false
-      matrix:
-        runner: [macos-latest, windows-latest]
-        host: [0.3.0-rc.4, 0.3.0-rc.5, 0.4.0-alpha.1]
+      # A workflow-only retry can target the two macOS jobs that never ran node.
+      matrix: ${{ fromJSON(contains(github.event.head_commit.message, '[mac-rc-only]') && '{"runner":["macos-latest"],"host":["0.3.0-rc.4","0.3.0-rc.5"]}' || '{"runner":["macos-latest","windows-latest"],"host":["0.3.0-rc.4","0.3.0-rc.5","0.4.0-alpha.1"]}') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
     steps:
@@ -24,9 +23,9 @@ jobs:
           DSH_TEST_VERSION: ${{ matrix.host }}
         run: |
           set -euo pipefail
-          extra=()
-          if [[ "$DSH_TEST_VERSION" == "0.4.0-alpha.1" ]]; then extra=(--probe-alpha); fi
-          node e2e/video.mjs --dsh "$DSH_TEST_VERSION" --evidence-dir result "${extra[@]}"
+          set -- --dsh "$DSH_TEST_VERSION" --evidence-dir result
+          if [[ "$DSH_TEST_VERSION" == "0.4.0-alpha.1" ]]; then set -- "$@" --probe-alpha; fi
+          node e2e/video.mjs "$@"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
