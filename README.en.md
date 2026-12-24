@@ -43,7 +43,7 @@ This is an npm package. When you install by package name and DSH can't reach the
 
 **Restart DSH** after installing (the client code is bundled when DSH starts, so the player won't show up until you restart). The plugin appears as "Video Player" on the DSH Plugins page.
 
-**Compatibility:** DSH 0.2.2 / 0.2.3 (peer range covers 0.1–0.2.x). On a host without the `documentPreviews` service, the sidebar preview panel isn't taken over, but the player under the reply and the fallback player in the tool block keep working.
+**Compatibility:** keeps the existing DSH 0.1 / 0.2 / 0.3 installation ranges and admits the 0.4 series (including previews but excluding 0.5). Without the host's `documentPreviews` service, inline and fallback players remain available without taking over the sidebar.
 
 **Updating:** on DSH 0.2.2 or later, open it on the Plugins page and click "Update to …". On older DSH, uninstall it and add it again as above. A new version can be installed about a day after release, because the pnpm that DSH uses skips brand-new versions by default. To get it right away, uninstall it and add the release tarball instead (a tarball install can't use Update later).
 
@@ -193,7 +193,7 @@ node test/test-browser.mjs         # headless browser concurrent startup, gracef
 
 ## Verified
 
-For DSH 0.3 the declared range is `>=0.3.0-rc.1 <0.4.0-0`; existing 0.1 and 0.2 ranges are unchanged. This is an installation policy, not proof that future builds have passed playback tests. Daily CI follows the npm `next` tag for real playback and logs the resolved version. Run `node e2e/video.mjs --dsh 0.3.0-rc.2` with npm and Chrome or Edge. It installs the plugin in an isolated DSH Web profile, drives the real `play_video` tool with a local model stub, clicks the inline WebM preview, and checks playback time and video frames.
+The declared 0.4 installation range is `>=0.4.0-0 <0.5.0-0`; the previous 0.1/0.2/0.3 ranges remain unchanged. DSH's validator includes prereleases, admitting 0.4.x previews and stable builds. Standard npm peer checks have additional restrictions on prereleases of other patch versions and need follow-up testing. The admission range is not a claim that unreleased builds have passed testing. The only 0.4 host tested to date is 0.4.0-alpha.1, alongside the 0.3.0-rc.4 and rc.5 baselines. Daily CI follows the npm `next` tag and logs the resolved host version. Run `node e2e/video.mjs --dsh 0.4.0-alpha.1`: it installs the actual packed plugin into an isolated DSH Web profile, uses a local model stub to invoke real `play_video`, clicks both inline and sidebar players, and checks playback time and frames of a 320×180 WebM. Requires npm and Chrome or Edge.
 
 Previously on macOS, both `0.3.0-rc.1` and `0.2.2-rc.5` were tested with a local model stub driving a real DSH Web conversation. `play_video` displayed a player below the reply and `look_video` returned a four-frame contact sheet. In headless Chrome the inline player played, paused, sought to 60% and resumed a WebM clip; a Range request returned 206. This check did not cover the desktop shell.
 
