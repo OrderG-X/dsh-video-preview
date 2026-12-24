@@ -509,12 +509,27 @@ function attach(tree, type, fake) {
   check('在侧栏打开：先暂停内联播放，地址照 absoluteFileAddress', fv.paused === true && opened[0] && opened[0].address === 'dsh-resource://file/absolute/m/a%20b.mp4' && opened[0].options.destination === 'sidebar' && opened[0].self === sidebarRight, JSON.stringify(opened[0] && { a: opened[0].address, o: opened[0].options }))
   byK(tree, 'float').props.onClick(ev())
   check('悬浮窗打开：destination = float', opened[1] && opened[1].options.destination === 'float')
+  sidebarRight.mounted = { getSnapshot: () => 's/1' }
+  byK(tree, 'sidebar').props.onClick(ev())
+  check('会话地址保留 POSIX 路径并编码会话 ID', opened.at(-1).address === 'dsh-resource://file/session/s%2F1//m/a%20b.mp4')
+  sidebarRight.mounted.getSnapshot = () => undefined
+  const prior = opened.length
+  byK(tree, 'sidebar').props.onClick(ev())
+  check('没有挂载会话时不开错误的资源', opened.length === prior)
+  delete sidebarRight.mounted
+  opened.pop()
+
   restoreHooks()
 
   const S2 = stateful()
   tree = S2.render(() => paneTail(['C:/Users/me/clip 1.mp4']))
   byK(tree, 'sidebar').props.onClick(ev())
   check('Windows 路径：盘符冒号不转义', opened[2] && opened[2].address === 'dsh-resource://file/absolute/C:/Users/me/clip%201.mp4', opened[2] && opened[2].address)
+  sidebarRight.mounted = { getSnapshot: () => 's2' }
+  byK(tree, 'float').props.onClick(ev())
+  check('Windows 悬浮窗使用带会话的盘符地址', opened.at(-1).address === 'dsh-resource://file/session/s2/C:/Users/me/clip%201.mp4')
+  delete sidebarRight.mounted
+  opened.pop()
   restoreHooks()
 
   const S3 = stateful()

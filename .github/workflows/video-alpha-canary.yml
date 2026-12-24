@@ -1,0 +1,40 @@
+name: Isolated Video 0.4.0-alpha.1 canary
+on:
+  push:
+    branches: [canary/video-dsh-04-alpha1-20261224]
+permissions:
+  contents: read
+jobs:
+  playback:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, windows-latest]
+        host: [0.3.0-rc.4, 0.3.0-rc.5, 0.4.0-alpha.1]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Run isolated real-host silent WebM reproduction
+        shell: bash
+        env:
+          DSH_TEST_VERSION: ${{ matrix.host }}
+        run: |
+          set -euo pipefail
+          extra=()
+          if [[ "$DSH_TEST_VERSION" == "0.4.0-alpha.1" ]]; then extra=(--probe-alpha); fi
+          node e2e/video.mjs --dsh "$DSH_TEST_VERSION" --evidence-dir result "${extra[@]}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playback-${{ matrix.runner }}-${{ matrix.host }}
+          path: |
+            result/inline.png
+            result/sidebar.png
+            result/playback.json
+            result/route.json
+          if-no-files-found: ignore
+          retention-days: 5

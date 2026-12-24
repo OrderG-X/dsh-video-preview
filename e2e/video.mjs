@@ -1,4 +1,6 @@
 // node e2e/video.mjs [--dsh 0.3.0-rc.2] [--cli-dir <预装 dsh 和 pnpm 的临时 npm 项目>]
+// Alpha trial: --dsh 0.4.0-alpha.1 --probe-alpha --evidence-dir <outside-repo> [--fixture <320x180 WebM>].
+// Only a private, temporary package opts in to this exact prerelease. No change to the shipped range.
 // 只有模型响应由回环服务提供；用真实 Web 客户端提交消息，经 play_video 工具、
 // 回合尾部的内联卡片、插件 HTTP 路由及 Chrome 解码，检查点击后画面和时间都在走。
 import assert from 'node:assert/strict'
@@ -13,9 +15,13 @@ import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { findBrowser, frameReader } from '../lib/browser.js'
 
-const { values: args } = parseArgs({ options: { dsh: { type: 'string', default: 'next' }, 'cli-dir': { type: 'string' } } })
+const { values: args } = parseArgs({ options: { dsh: { type: 'string', default: 'next' }, 'cli-dir': { type: 'string' }, 'fixture': { type: 'string' }, 'evidence-dir': { type: 'string' }, 'probe-alpha': { type: 'boolean', default: false } } })
 assert.match(args.dsh, /^(latest|next|\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?)$/)
 const root = path.resolve(import.meta.dirname, '..')
+const canary = args['probe-alpha']
+if (canary) assert.equal(args.dsh, '0.4.0-alpha.1', '--probe-alpha is scoped to this exact experimental build')
+const out = args['evidence-dir'] && path.resolve(args['evidence-dir'])
+if (out) fs.mkdirSync(out, { recursive: true })
 const win = process.platform === 'win32'
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-video-e2e-')))
 const cli = args['cli-dir'] ? path.resolve(args['cli-dir']) : path.join(tmp, 'cli')
@@ -130,6 +136,44 @@ async function verify(url) {
   for (let i = 0; i < 50 && !toolOK; i++) await sleep(200)
   assert.ok(requested && toolOK, '未拿到 play_video 工具的媒体地址')
   console.log('✓ DSH Chat → play_video → 320×180 WebM → 点击播放', progress)
+  if (!out && !canary) return
+  const screenshot = async name => {
+    if (out) fs.writeFileSync(path.join(out, name + '.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64'))
+  }
+  await screenshot('inline')
+  const click = async (label, selector) => {
+    const node = `document.querySelector(${JSON.stringify(selector)})`
+    const point = await wait(label, `(() => {
+      const el = ${node}
+      if (!el || el.disabled) return false
+      el.scrollIntoView({block:'nearest'})
+      const r=el.getBoundingClientRect()
+      return r.width && r.height && {x:r.x+r.width/2,y:r.y+r.height/2}
+    })()`)
+    await send('Input.dispatchMouseEvent',{type:'mouseMoved', ...point})
+    const actual = await wait(label + ' hit target', `(() => {
+      const el=${node},r=el?.getBoundingClientRect()
+      if (!r) return false
+      const x=r.x+r.width/2,y=r.y+r.height/2
+      return el.contains(document.elementFromPoint(x,y)) && {x,y}
+    })()`,5000)
+    for (const type of ['mousePressed','mouseReleased']) await send('Input.dispatchMouseEvent',{type,...actual,button:'left',clickCount:1})
+  }
+  await click('打开侧栏', '.dvp-list .dvp-vcard:has(video[src*="/dsh-video-preview/preview?"]) button[data-k="sidebar"]')
+  const pane = '.dvp-pane .dvp-player.is-stage'
+  await wait('侧栏元数据', `(() => {
+    const v = document.querySelector('${pane} video')
+    return v?.videoWidth === 320 && v.videoHeight === 180 && !v.error && v.currentSrc.includes('/dsh-video-preview/preview?')
+  })()`)
+  if (await evaluate(`document.querySelector('${pane} video').paused`)) await click('点击侧栏播放', pane + ' button[data-k="play"]')
+  const side = await wait('侧栏实际解码', `(() => {
+    const v = document.querySelector('${pane} video'), q = v?.getVideoPlaybackQuality()
+    return v && !v.error && !v.paused && v.currentTime > 1.5 && q.totalVideoFrames-q.droppedVideoFrames > 10
+      && {seconds:v.currentTime, frames:q.totalVideoFrames-q.droppedVideoFrames,width:v.videoWidth,height:v.videoHeight}
+  })()`, 15000)
+  console.log('✓ 侧栏实际播放', side)
+  await screenshot('sidebar')
+  if (out) fs.writeFileSync(path.join(out, 'playback.json'), JSON.stringify({ host: args.dsh, exactAlphaTrial: canary, platform: process.platform, inline: progress, sidebar: side },null,2))
 }
 
 function stop(p) {
@@ -140,8 +184,20 @@ function stop(p) {
 try {
   fs.mkdirSync(home)
   fs.mkdirSync(path.dirname(clip), { recursive: true })
-  fs.copyFileSync(path.join(root, 'test/fixtures/black-left.webm'), clip)
-  const tgz = run('npm', ['pack', '--silent', '--pack-destination', win ? '"' + tmp + '"' : tmp], root)
+  fs.copyFileSync(args.fixture ? path.resolve(args.fixture) : path.join(root, (out || canary) ? 'e2e/fixtures/silent-motion.webm' : 'test/fixtures/black-left.webm'), clip)
+  // Normal installs always use the shipped manifest. A prerelease trial packs a private
+  // throwaway copy, changing only this peer for one exact host; never mutate the checkout.
+  let packRoot = root
+  if (canary) {
+    packRoot = path.join(tmp,'alpha-trial')
+    fs.mkdirSync(packRoot)
+    const copied = JSON.parse(fs.readFileSync(path.join(root,'package.json')))
+    for (const name of [...copied.files, 'LICENSE']) if (fs.existsSync(path.join(root,name))) fs.cpSync(path.join(root,name),path.join(packRoot,name),{recursive:true})
+    copied.peerDependencies['@deepseek-ai/dsh-tools'] += ' || =0.4.0-alpha.1'
+    copied.private = true
+    fs.writeFileSync(path.join(packRoot,'package.json'), JSON.stringify(copied,null,2))
+  }
+  const tgz = run('npm', ['pack', '--silent', '--pack-destination', win ? '"' + tmp + '"' : tmp], packRoot)
   if (!args['cli-dir']) {
     fs.mkdirSync(cli)
     fs.writeFileSync(path.join(cli, 'package.json'), '{"private":true}')
@@ -166,7 +222,9 @@ try {
   const bin = path.join(cliDir, 'lib/bin.js')
   const key = Object.keys(env).find(k => k.toUpperCase() === 'PATH') || 'PATH'
   env[key] = path.join(cli, 'node_modules/.bin') + path.delimiter + env[key]
-  run(process.execPath, [bin, 'plugin', '--profile', 'web', 'add', path.join(tmp, tgz)], work)
+  const installed = run(process.execPath, [bin, 'plugin', '--profile', 'web', 'add', path.join(tmp, tgz)], work)
+  if (out) fs.writeFileSync(path.join(out,'install.log'),installed)
+  console.log('DSH web profile install returned zero')
   // DSH 首次创建工作区默认调用系统查询 Documents，改 HOME 并不能隔离。
   const patch = path.join(env.DSH_HOME, 'profiles', 'web', 'cordis.patch.yml')
   const existing = fs.existsSync(patch) ? fs.readFileSync(patch, 'utf8').replace(/^\[\]\s*$/m, '') : ''
@@ -178,6 +236,7 @@ try {
     let log = ''
     const timer = setTimeout(() => reject(new Error('DSH 启动超时')), 180000)
     const onData = chunk => {
+      if (out) fs.appendFileSync(path.join(out,'boot.log'),String(chunk).replace(/([?&]token=)[^\s&]+/g,'$1[redacted]'))
       log = (log + chunk).slice(-8000)
       const match = /dsh web: (http:\/\/\S+)/.exec(log)
       if (match) { clearTimeout(timer); resolve(match[1]) }
@@ -186,6 +245,14 @@ try {
     web.stderr.on('data', onData)
     web.on('exit', () => { clearTimeout(timer); reject(new Error('DSH 已退出')) })
   })
+  console.log('DSH web is listening')
+  if (out || canary) {
+    const identity = await fetch(new URL('/dsh-video-preview/preview',url),{method:'HEAD',redirect:'manual'})
+    const signer = identity.headers.get('x-dsh-video-preview')
+    console.log('plugin route',identity.status,signer)
+    assert.equal(signer,'@orderg-x/dsh-video-preview','plugin route did not activate')
+    if (out) fs.writeFileSync(path.join(out,'route.json'),JSON.stringify({status:identity.status,plugin:signer}))
+  }
   await verify(url)
 } finally {
   stop(chrome)
