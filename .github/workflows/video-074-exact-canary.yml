@@ -1,0 +1,43 @@
+name: Video 0.7.4 exact candidate playback
+on:
+  push:
+    branches: [canary/video-074-exact-20261224]
+permissions:
+  contents: read
+jobs:
+  playback:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, windows-latest]
+        host: [0.3.0-rc.4, 0.3.0-rc.5, 0.4.0-alpha.1]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: db0183f241a2976571acc6fbb13d1c52e3037b4b
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Confirm exact clean merge candidate
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "db0183f241a2976571acc6fbb13d1c52e3037b4b"
+          node -e "const p=require('./package.json'); if (p.version !== '0.7.4' || !p.peerDependencies['@deepseek-ai/dsh-tools'].includes('>=0.4.0-0 <0.5.0-0')) process.exit(1)"
+      - name: Real pack install and silent WebM playback
+        shell: bash
+        env:
+          DSH_TEST_VERSION: ${{ matrix.host }}
+        run: node e2e/video.mjs --dsh "$DSH_TEST_VERSION" --evidence-dir result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playback-${{ matrix.runner }}-${{ matrix.host }}
+          path: |
+            result/inline.png
+            result/sidebar.png
+            result/playback.json
+            result/route.json
+          if-no-files-found: ignore
+          retention-days: 5
