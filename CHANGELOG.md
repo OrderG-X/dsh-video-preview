@@ -2,11 +2,11 @@
 
 本文件汇总 `dsh-video-preview` 历次正式发布记录，完整安装包与附件见 [GitHub Releases](https://github.com/OrderG-X/dsh-video-preview/releases)。
 
-## v0.7.4 — 未发布 / Unreleased
+## [v0.7.4](https://github.com/OrderG-X/dsh-video-preview/releases/tag/v0.7.4) — 兼容 DSH 0.4.x（2026-12-24）
 
 - 新增 DSH 0.4.x 安装声明，含预发行版，不含 0.5；保留之前的支持范围。尚未发布的宿主版本需持续跟测，不能把声明当作实测结果。
 - 修复当前宿主打开侧栏/悬浮窗时错误使用无会话归属的文件地址；没有新版会话接口的旧宿主继续使用原文件地址。
-- 扩充真实 DSH Web 对话回归：点击内联及侧栏播放器，检查视频持续解码。
+- 扩充真实 DSH Web 对话回归：点击内联及侧栏播放器，检查视频持续解码。macOS、Windows 和 Linux 分别验证了 0.3.0-rc.4、0.3.0-rc.5 与 0.4.0-alpha.1；未覆盖 Electron 原生窗口。
 
 Admits the DSH 0.4 series including previews, excluding 0.5 and preserving earlier ranges. Uses the mounted session's file address for sidebar and floating-window navigation, with the original address retained for older hosts. Extends the isolated real-host regression to play both inline and sidebar video. Admission does not imply validation of future host builds.
 
