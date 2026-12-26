@@ -1,0 +1,44 @@
+name: Video 0.7.4 exact alpha.2 playback
+on:
+  push:
+    branches: [canary/video-074-alpha2-20261226]
+permissions:
+  contents: read
+jobs:
+  playback:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, windows-latest]
+        host: [0.3.0-rc.5, 0.4.0-alpha.2]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 566e9604e9b833a850828d5f561346a5d8fd9c40
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Check exact published package contents
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "566e9604e9b833a850828d5f561346a5d8fd9c40"
+          mkdir -p "$RUNNER_TEMP/pack-src" "$RUNNER_TEMP/pack-npm"
+          npm pack --silent --pack-destination "$RUNNER_TEMP/pack-src"
+          npm pack @orderg-x/dsh-video-preview@0.7.4 --registry=https://registry.npmjs.org/ --silent --pack-destination "$RUNNER_TEMP/pack-npm"
+          node -e 'const fs=require("node:fs"),p=require("node:path"),h=require("node:crypto");for(const d of ["pack-src","pack-npm"]){const f=p.join(process.env.RUNNER_TEMP,d,"orderg-x-dsh-video-preview-0.7.4.tgz");const s=h.createHash("sha256").update(fs.readFileSync(f)).digest("hex");console.log(d,s);if(s!=="2ad6426a1d13effd224a84f79c78e949d92df1f7514f3672ed7814366eb6227c")process.exit(1)}'
+      - name: Install and exercise original silent 320x180 video through real Web UI
+        shell: bash
+        run: node e2e/video.mjs --dsh "${{ matrix.host }}" --evidence-dir result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playback-${{ matrix.runner }}-${{ matrix.host }}
+          path: |
+            result/inline.png
+            result/sidebar.png
+            result/playback.json
+            result/route.json
+          if-no-files-found: ignore
+          retention-days: 5
