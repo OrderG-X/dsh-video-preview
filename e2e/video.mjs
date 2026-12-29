@@ -45,13 +45,21 @@ const model = http.createServer(async (req, res) => {
   const content = body.messages?.at(-1)?.content
   const result = Array.isArray(content) && content.find(c => c.type === 'tool_result' && c.tool_use_id === 'toolu_video')
   if (result) toolOK = !result.is_error && JSON.stringify(result.content).includes('/dsh-video-preview/media')
-  const play = !requested && body.tools?.some(t => t.name === 'play_video') && JSON.stringify(content || '').includes('VIDEO-E2E')
+  const direct = body.tools?.some(t => t.name === 'play_video')
+  const ptc = body.tools?.some(t => t.name === 'run_code') && /\bplay_video\b/.test(JSON.stringify(body.system || ''))
+  const entry = direct ? 'play_video' : ptc ? 'run_code' : null
+  const play = !requested && !!entry && JSON.stringify(content || '').includes('VIDEO-E2E')
+  // 0.4.1-alpha.1 的默认 PTC 预设只向模型直接暴露 run_code；仍要通过真实 SDK 调用插件。
+  const args = entry === 'run_code'
+    ? { description: 'Play synthetic fixture', code: 'inspect((await tools.play_video(' + JSON.stringify({ path: clip }) + ')).url)' }
+    : { path: clip }
+  if (play) console.log('DSH playback tool entry:', entry)
   if (play) requested = true
   res.writeHead(200, { 'content-type': 'text/event-stream' })
   const emit = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
   emit('message_start', { message: { id: 'msg_' + Date.now(), type: 'message', role: 'assistant', model: 'deepseek-flash', content: [], stop_reason: null, usage: { input_tokens: 10, output_tokens: 0 } } })
-  emit('content_block_start', { index: 0, content_block: play ? { type: 'tool_use', id: 'toolu_video', name: 'play_video', input: {} } : { type: 'text', text: '' } })
-  emit('content_block_delta', { index: 0, delta: play ? { type: 'input_json_delta', partial_json: JSON.stringify({ path: clip }) } : { type: 'text_delta', text: 'Video sample.' } })
+  emit('content_block_start', { index: 0, content_block: play ? { type: 'tool_use', id: 'toolu_video', name: entry, input: {} } : { type: 'text', text: '' } })
+  emit('content_block_delta', { index: 0, delta: play ? { type: 'input_json_delta', partial_json: JSON.stringify(args) } : { type: 'text_delta', text: 'Video sample.' } })
   emit('content_block_stop', { index: 0 })
   emit('message_delta', { delta: { stop_reason: play ? 'tool_use' : 'end_turn', stop_sequence: null }, usage: { output_tokens: 10 } })
   emit('message_stop', {})
