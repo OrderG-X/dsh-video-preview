@@ -1,0 +1,59 @@
+name: Video 0.7.4 alpha041 synthetic UI trace
+on:
+  push:
+    branches: [canary/video-074-alpha041-ui-diagnostic-20261229]
+permissions:
+  contents: read
+jobs:
+  playback:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-latest, windows-latest]
+        host: [0.4.1-alpha.1]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: 566e9604e9b833a850828d5f561346a5d8fd9c40
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Fetch and verify the immutable npm release
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "566e9604e9b833a850828d5f561346a5d8fd9c40"
+          mkdir -p "$RUNNER_TEMP/pack-npm"
+          npm pack @orderg-x/dsh-video-preview@0.7.4 --registry=https://registry.npmjs.org/ --silent --pack-destination "$RUNNER_TEMP/pack-npm"
+          node -e 'const fs=require("node:fs"),p=require("node:path"),h=require("node:crypto");for(const d of ["pack-npm"]){const f=p.join(process.env.RUNNER_TEMP,d,"orderg-x-dsh-video-preview-0.7.4.tgz");const s=h.createHash("sha256").update(fs.readFileSync(f)).digest("hex");console.log(d,s);if(s!=="2ad6426a1d13effd224a84f79c78e949d92df1f7514f3672ed7814366eb6227c")process.exit(1)}'
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs'
+          const f='e2e/video.mjs', orig=fs.readFileSync(f,'utf8')
+          const src=orig.split('\n').filter(l=>l.startsWith("  const tgz = run('npm', ['pack',"))
+          if (src.length!==1) throw Error('expected a single test fixture pack step')
+          fs.writeFileSync(f,orig.replace(src[0],"  const tgz = 'orderg-x-dsh-video-preview-0.7.4.tgz'; fs.copyFileSync(path.join(process.env.RUNNER_TEMP, 'pack-npm', tgz), path.join(tmp, tgz))"))
+          NODE
+      - name: Trace synthetic chat on the isolated runner
+        shell: bash
+        run: |
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs'; const f='e2e/video.mjs'; let s=fs.readFileSync(f,'utf8');
+          for (const [a,b] of [["  if (!req.url.includes('/messages')) return","  console.log('FIXTURE endpoint',req.method,req.url.split('?')[0]);\n  if (!req.url.includes('/messages')) return"],["  const content = body.messages?.at(-1)?.content","  console.log('FIXTURE model',body.model,'tool present=',!!body.tools?.some(t=>t.name==='play_video'),'sentinel=',JSON.stringify(body.messages||[]).includes('VIDEO-E2E'));\n  const content = body.messages?.at(-1)?.content"],["  const wait = async (label","\n  const show = async tag => console.log('FIXTURE UI',tag,await evaluate(\"JSON.stringify({body:document.body.innerText.slice(-4200),buttons:[...document.querySelectorAll('button,[role=\\\"button\\\"]')].filter(b=>b.getClientRects().length).slice(-32).map(b=>[b.textContent.trim().slice(0,65),b.getAttribute('aria-label'),b.title,b.disabled]),editors:[...document.querySelectorAll('[contenteditable=\\\"true\\\"],textarea')].map(e=>[e.tagName,e.className,e.getAttribute('placeholder'),e.getClientRects().length,e.value||e.innerText]),dialogs:[...document.querySelectorAll('[role=\\\"dialog\\\"],dialog')].map(e=>e.innerText.slice(0,500))})\"));\n  const wait = async (label"],["    throw new Error(label + ' 超时","    await show('timeout: '+label);\n    if(out) fs.writeFileSync(path.join(out,'synthetic-timeout.png'),Buffer.from((await send('Page.captureScreenshot',{format:'png'})).data,'base64'));\n    throw new Error(label + ' 超时"],["  await evaluate(`${composer}.focus()`)","  await show('before typing');\n  await evaluate(`${composer}.focus()`)"],["  // 工具块里的 /media","  await sleep(900); await show('after Enter');\n  // 工具块里的 /media"]]){if(!s.includes(a))throw Error('trace harness drift');s=s.replace(a,b)};fs.writeFileSync(f,s)
+          NODE
+      - name: Install and exercise published npm package through real Web UI
+        shell: bash
+        run: node e2e/video.mjs --dsh "${{ matrix.host }}" --evidence-dir result
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playback-${{ matrix.runner }}-${{ matrix.host }}
+          path: |
+            result/inline.png
+            result/sidebar.png
+            result/synthetic-timeout.png
+            result/playback.json
+            result/route.json
+          if-no-files-found: ignore
+          retention-days: 5
